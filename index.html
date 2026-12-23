@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>для тебя 🌸</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const TEXT = "для тебя:";        // подпись
+const CHARS = "ялюблютебя";      // из этих букв состоит роза
+
+const tg = window.Telegram?.WebApp;
+tg?.ready(); tg?.expand(); tg?.setBackgroundColor?.("#000000");
+
+const cv = document.getElementById("c"), g = cv.getContext("2d");
+let W, H, cw, ch, cols = 84, rows;
+function resize(){
+  const d = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W*d; cv.height = H*d; g.setTransform(d,0,0,d,0,0);
+  cw = Math.min(W, H*0.8) / cols; ch = cw*1.25;
+  rows = Math.floor(Math.min(W, H*0.8) / ch);
+}
+addEventListener("resize", resize); resize();
+
+// слои: кол-во лепестков, длина, раскрытие (угол подъёма), поворот
+const LAYERS = [[5,1.00,0.18,0],[5,0.88,0.38,0.63],[5,0.72,0.65,0.2],
+                [4,0.56,0.95,1.0],[3,0.40,1.20,0.4],[3,0.25,1.38,1.5]];
+const clamp = x => Math.max(0, Math.min(1, x));
+const ease  = x => { x = clamp(x); return x*x*(3-2*x); };
+const rnd   = i => { const s = Math.sin(i*127.1)*43758.5; return s - Math.floor(s); };
+
+function draw(now){
+  start ??= now; const ms = now - start;
+  const t = (ms/1000) % 15;
+  const spin = t*0.12, tilt = 0.45, ca = Math.cos(tilt), sa = Math.sin(tilt);
+  const n = cols*rows, z = new Float32Array(n).fill(-1e9), lit = new Float32Array(n).fill(-1);
+
+  LAYERS.forEach(([count,len,open,off], L) => {
+    const b = ease((t - 0.4 - (LAYERS.length-L)*0.25) / 4);   // раскрытие
+    const el = 1.45 + (open-1.45)*b;
+    for (let p=0; p<count; p++){
+      const phi = off + p*2*Math.PI/count + spin, cp = Math.cos(phi), sp = Math.sin(phi);
+      for (let i=0; i<=44; i++){
+        const u = i/44, w = len*0.68*Math.sin(Math.PI*(0.08 + 0.8*Math.pow(u,0.65)));
+        for (let j=-22; j<=22; j++){
+          const v = j/22;
+          const r = len*u*Math.cos(el)*(1 - 0.12*v*v*u) + 0.04;
+          const y = len*u*Math.sin(el) + len*0.28*v*v*u - len*0.14*Math.pow(u,6) + L*0.04;
+          const x = r*cp - w*v*sp, q = r*sp + w*v*cp;
+          const up = q*ca + y*sa, depth = y*ca - q*sa;
+          const X = Math.round(cols/2 + x*cols*0.43);
+          const Y = Math.round(rows/2 - up*cols*0.43*cw/ch + rows*0.08);
+          if (X<0||Y<0||X>=cols||Y>=rows) continue;
+          const k = Y*cols + X;
+          if (depth <= z[k]) continue;
+          z[k] = depth;
+          const edge = (Math.abs(v)>0.86 || u>0.93) ? 0.38 : 0;
+          lit[k] = clamp(0.12 + 0.5*u + 0.12*Math.sin(phi+1) - 0.1*v + edge);
+        }
+      }
+    }
+  });
+
+  g.fillStyle = "#000"; g.fillRect(0,0,W,H);
+  const glow = g.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.max(W,H)*0.55);
+  glow.addColorStop(0,"#3a0a1c"); glow.addColorStop(1,"#000");
+  g.fillStyle = glow; g.fillRect(0,0,W,H);
+
+  const gone = ease((t-11.5)/3);                              // рассыпание
+  const x0 = (W - cols*cw)/2, y0 = (H - rows*ch)/2;
+  g.font = `bold ${cw*1.55}px monospace`; g.textAlign = "center"; g.textBaseline = "middle";
+  for (let k=0; k<n; k++){
+    const s = lit[k]; if (s < 0) continue;
+    const X = k%cols, Y = Math.floor(k/cols);
+    const px = x0 + (X+0.5)*cw + (rnd(k)-0.5)*gone*W*0.5;
+    const py = y0 + (Y+0.5)*ch + (rnd(k+7)-0.3)*gone*H*0.3;
+    const col = `hsl(${345 - s*6} ${80 - s*10}% ${12 + s*s*65}%)`;
+    g.globalAlpha = ease(t/1.2) * (1-gone);
+    g.fillStyle = col;
+    if (!gone){ g.globalAlpha *= 0.45; g.fillRect(px-cw/2, py-ch/2, cw, ch); g.globalAlpha = ease(t/1.2); }
+    g.fillStyle = `hsl(345 85% ${22 + s*62}%)`;
+    g.fillText(CHARS[(X + Y*3) % CHARS.length], px, py);
+  }
+
+  g.globalAlpha = 0.6; g.fillStyle = "#f3cdd8"; g.font = "16px system-ui, sans-serif";
+  g.fillText(TEXT + (ms%1000 < 500 ? " |" : "  "), W/2, Math.max(70, y0 - 16));
+  g.globalAlpha = 1;
+  requestAnimationFrame(draw);
+}
+let start;
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
